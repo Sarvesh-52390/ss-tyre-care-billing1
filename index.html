@@ -69,7 +69,7 @@ function refreshVehiclePreview(){
 }
 function updatePreview(){let gst=Math.max(0,Number($('gst').value)||0),items=getItems(),total=items.reduce((s,x)=>s+x.gross,0),taxable=total/(1+gst/100),tax=total-taxable,half=tax/2;let rows=items.map((x,i)=>{let base=x.gross/(1+gst/100);return `<tr><td>${i+1}</td><td>${esc(x.name)}</td><td>${esc(x.hsn||'')}</td><td class="num">${x.qty}</td><td class="num">${money(x.qty?base/x.qty:0)}</td><td class="num">${money(base)}</td></tr>`}).join('');$('pRows').innerHTML=rows||'<tr><td colspan="6" class="empty">No items selected yet</td></tr>';$('pNo').textContent=$('docNo').value||'';$('pDate').textContent=dateDisplay($('date').value);$('pCustomer').textContent=$('customer').value.trim()||'Customer name not entered';$('pAddress').textContent=$('address').value.trim();$('pPhone').textContent=$('phone').value.trim();$('pTerms').textContent=$('terms').value.trim()||'Not specified';refreshVehiclePreview();$('pTaxable').textContent=money(taxable);$('pCgst').textContent=money(half);$('pSgst').textContent=money(half);$('pTax').textContent=money(tax);$('pGrand').textContent=money(total);$('pWords').textContent='Rupees '+words(Math.round(total))+' Only';$('pNotes').textContent=$('notes').value.trim();$('pDocType').textContent=mode==='quotation'?'TYRE QUOTATION':mode==='sales'?'TYRE SALES BILL':'SERVICE BILL'}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function refreshStoredInvoices(){let list=JSON.parse(localStorage.getItem('sstcInvoices')||'[]'),sel=$('savedInvoices');if(!sel)return;sel.innerHTML='<option value="">Select saved invoice</option>'+list.map(x=>'<option value="'+esc(x.key)+'">'+esc(x.key+' · '+(x.customer||'Customer')+' · '+x.date)+'</option>').join('')}
-function saveInvoiceStorage(){let data={mode};fields.forEach(k=>data[k]=$(k).value);data.checks=['svcAlign','svcBalance','svcFit','svcPuncture'].map(k=>$(k).checked);let key=(data.docNo||'Invoice')+'-'+(data.date||today()),list=JSON.parse(localStorage.getItem('sstcInvoices')||'[]');list=list.filter(x=>x.key!==key);list.unshift({key,customer:data.customer,date:data.date,data});localStorage.setItem('sstcInvoices',JSON.stringify(list.slice(0,100)));refreshStoredInvoices();$('savedInvoices').value=key;alert('Invoice saved in this browser.')}
+function saveInvoiceLocalStorage(){let data={mode};fields.forEach(k=>data[k]=$(k).value);data.checks=['svcAlign','svcBalance','svcFit','svcPuncture'].map(k=>$(k).checked);let key=(data.docNo||'Invoice')+'-'+(data.date||today()),list=JSON.parse(localStorage.getItem('sstcInvoices')||'[]');list=list.filter(x=>x.key!==key);list.unshift({key,customer:data.customer,date:data.date,data});localStorage.setItem('sstcInvoices',JSON.stringify(list.slice(0,100)));refreshStoredInvoices();$('savedInvoices').value=key;alert('Invoice saved in this browser.')}
 function loadStoredInvoice(){let key=$('savedInvoices').value,list=JSON.parse(localStorage.getItem('sstcInvoices')||'[]'),x=list.find(a=>a.key===key);if(!x)return;fields.forEach(k=>{if(x.data[k]!==undefined)$(k).value=x.data[k]});if(x.data.checks)['svcAlign','svcBalance','svcFit','svcPuncture'].forEach((k,i)=>$(k).checked=!!x.data.checks[i]);setMode(x.data.mode||'quotation');updatePreview()}
 function saveDraft(){let d={mode};fields.forEach(k=>d[k]=$(k).value);d.checks=['svcAlign','svcBalance','svcFit','svcPuncture'].map(k=>$(k).checked);localStorage.setItem('sstcDraftV2',JSON.stringify(d));alert('Draft saved in this browser.')}function newDocument(){ $('docNo').value=nextNumber();$('date').value=today();$('customer').value='';$('phone').value='';$('address').value='';$('terms').value='';$('tyreModel').value='';$('tyreSize').value='';$('hsn').value='';$('tyreQty').value='';$('tyrePrice').value='';['salesTyreModel','salesTyreSize','salesHsn','salesTyreQty','salesTyrePrice'].forEach(k=>$(k).value='');['svcAlign','svcBalance','svcFit','svcPuncture'].forEach(k=>$(k).checked=false);['priceAlign','priceBalance','priceFit','pricePuncture','vehicle','vehicleModel','otherService','otherPrice','notes'].forEach(k=>$(k).value='');setMode(mode);updatePreview()}
 function loadDraft(){try{let d=JSON.parse(localStorage.getItem('sstcDraftV2')||'null');if(!d)return;fields.forEach(k=>{if(d[k]!==undefined)$(k).value=d[k]});if(d.checks)['svcAlign','svcBalance','svcFit','svcPuncture'].forEach((k,i)=>$(k).checked=!!d.checks[i]);mode=d.mode||'quotation'}catch(e){}}
@@ -80,16 +80,14 @@ document.addEventListener('input',function(e){if(e.target && e.target.matches('i
 document.addEventListener('change',function(e){if(e.target && e.target.matches('input,textarea,select')) updatePreview();});
 updatePreview();
 
-async function saveAsPDF(){
-  // Save to Supabase first so printing also creates a cloud history record.
-  const saved=await saveInvoiceStorage({silent:true});
-  if(!saved){alert('PDF not opened because cloud saving did not complete. Please fix the save error first.');return}
+function saveAsPDF(){
+  // Keep printing independent of cloud availability and preserve the direct tap gesture on mobile.
+  if(typeof updatePreview==='function')updatePreview();
   window.print();
 }
-async function printDocument(){
-  // Save to Supabase first so printed invoices are also retained in cloud history.
-  const saved=await saveInvoiceStorage({silent:true});
-  if(!saved){alert('Printing not started because cloud saving did not complete. Please fix the save error first.');return}
+function printDocument(){
+  // Printing must work even when the user is offline or cloud sign-in has expired.
+  if(typeof updatePreview==='function')updatePreview();
   window.print();
 }
 
