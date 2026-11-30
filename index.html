@@ -57,6 +57,13 @@
 <div class="totals"><div><span>Taxable value</span><strong id="pTaxable">₹0.00</strong></div><div><span>CGST</span><span id="pCgst">₹0.00</span></div><div><span>SGST</span><span id="pSgst">₹0.00</span></div><div><span>Total GST</span><span id="pTax">₹0.00</span></div><div class="grand"><span>Grand total</span><span id="pGrand">₹0.00</span></div></div><div class="note"><strong>Amount in words</strong><div id="pWords">Rupees Zero Only</div><br><strong>Notes / Terms</strong><div id="pNotes"></div></div><div class="signature"><strong>For S.S. TYRE CARE</strong><span>Authorised Signatory</span></div></div></section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
 <script>
+// If jsDelivr is blocked or unavailable, synchronously load the same Supabase SDK from unpkg
+// before the application script registers its login handler.
+if(!window.supabase || typeof window.supabase.createClient!=='function'){
+ document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"><\/script>');
+}
+</script>
+<script>
 const $=id=>document.getElementById(id);let mode='quotation';const fields=['docNo','date','customer','phone','address','terms','gst','tyreModel','tyreSize','tyreQty','tyrePrice','salesTyreModel','salesTyreSize','salesTyreQty','salesTyrePrice','svcAlign','priceAlign','svcBalance','priceBalance','svcFit','priceFit','svcPuncture','pricePuncture','vehicle','vehicleModel','otherService','otherPrice','notes'];const money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}function dateDisplay(v){if(!v)return '';let p=v.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:v}
 function nextNumber(){let n=Number(localStorage.getItem('sstcNextDocNo')||'31')+1;localStorage.setItem('sstcNextDocNo',String(n));return n}
 function setMode(m){mode=m;showBillingTabs();$('quoteTab').classList.toggle('active',m==='quotation');$('salesTab').classList.toggle('active',m==='sales');$('billTab').classList.toggle('active',m==='billing');$('tyreSection').classList.toggle('hidden',m!=='quotation');$('salesSection').classList.toggle('hidden',m!=='sales');$('serviceSection').classList.toggle('hidden',m!=='billing');$('pDocType').textContent=m==='quotation'?'TYRE QUOTATION':m==='sales'?'TYRE SALES BILL':'SERVICE BILL';updatePreview()}
@@ -97,6 +104,11 @@ function printDocument(){
 const SUPABASE_URL='https://gmvcfuhdhagqhdamqjlz.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_soqPC-RoaPQjzweIUvBsVg_9pUTJFVI';
 const AUTHORISED_EMAIL='sstcsuresh@gmail.com';
+if(!window.supabase || typeof window.supabase.createClient!=='function'){
+ const loginError=$('loginError');
+ if(loginError)loginError.textContent='Login service could not load. Check your internet connection, refresh the page, and try again.';
+ throw new Error('Supabase client library unavailable from both configured CDNs.');
+}
 const cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
  auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
 });
