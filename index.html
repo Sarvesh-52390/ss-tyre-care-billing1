@@ -102,7 +102,8 @@ const cloudClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE
 });
 let cloudBills=[];
 let activeSession=null;
-let historyRequest=0;
+let historyRequest=0;let historyViewActive=false;
+window.addEventListener('popstate',()=>{if(historyViewActive)showBillingTabs(true)});
 function cloudMoney(n){return money(Number(n||0))}
 function cloudPayload(){
  const data={mode};fields.forEach(k=>data[k]=$(k).value);
@@ -151,7 +152,9 @@ function showPrivateApp(){
  $('privateLogin').style.display='none';
  showBillingTabs();
 }
-function showBillingTabs(){
+function showBillingTabs(fromPopState=false){
+ if(!fromPopState && historyViewActive){historyViewActive=false;history.back();return}
+ historyViewActive=false;
  const app=document.querySelector('main');if(app)app.style.display='';
  $('cloudHistory').style.display='none';
  $('historyTab').classList.remove('active');
@@ -159,7 +162,8 @@ function showBillingTabs(){
  $('salesTab').classList.toggle('active',mode==='sales');
  $('billTab').classList.toggle('active',mode==='billing');
 }
-function showHistoryTab(){
+function showHistoryTab(fromPopState=false){
+ if(!historyViewActive && !fromPopState){history.pushState({sstcView:'cloud-history'},'',location.href);historyViewActive=true}
  const app=document.querySelector('main');if(app)app.style.display='none';
  $('cloudHistory').style.display='block';
  ['quoteTab','salesTab','billTab'].forEach(id=>$(id).classList.remove('active'));
@@ -205,12 +209,25 @@ async function loadCloudHistory(session=activeSession){
 }
 function renderCloudHistory(){
  const tbody=$('cloudHistoryRows');
- tbody.innerHTML=cloudBills.map((b,i)=>`<tr><td>${esc(dateDisplay(b.bill_date))}</td><td>${esc(b.document_no)}</td><td>${esc(b.customer_name||'')}</td><td>${esc(b.vehicle_no||'')}</td><td class="num">${cloudMoney(b.total_amount)}</td><td><button class="secondary" type="button" onclick="reopenCloudBill(${i})">Open / Print</button></td></tr>`).join('')||'<tr><td colspan="6">No matching cloud bills found.</td></tr>';
+ tbody.innerHTML=cloudBills.map((b,i)=>`<tr><td>${esc(dateDisplay(b.bill_date))}</td><td>${esc(b.document_no)}</td><td>${esc(b.customer_name||'')}</td><td>${esc(b.vehicle_no||'')}</td><td class="num">${cloudMoney(b.total_amount)}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="secondary" type="button" onclick="reopenCloudBill(${i})">Open / Print</button><button type="button" style="background:#fee4e2;color:#b42318" onclick="deleteCloudBill(${i})">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6">No matching cloud bills found.</td></tr>';
  const sum=arr=>arr.reduce((a,b)=>a+Number(b.total_amount||0),0);
  $('historyCount').textContent=cloudBills.length;$('historyTotal').textContent=cloudMoney(sum(cloudBills));
  const d=today(),m=d.slice(0,7);
  $('todayTotal').textContent=cloudMoney(sum(cloudBills.filter(b=>b.bill_date===d)));
  $('monthTotal').textContent=cloudMoney(sum(cloudBills.filter(b=>String(b.bill_date).slice(0,7)===m)));
+}
+async function deleteCloudBill(i){
+ const b=cloudBills[i];if(!b||!b.id)return;
+ const label=[b.document_no,b.customer_name].filter(Boolean).join(' · ')||'this invoice';
+ if(!confirm(`Permanently delete ${label} from cloud history? This cannot be undone.`))return;
+ if(!activeSession||activeSession.user?.email?.toLowerCase()!==AUTHORISED_EMAIL){showPrivateLogin('Please sign in with the authorised account.');return}
+ const status=$('historyStatus');status.textContent='Deleting cloud invoice…';
+ try{
+  const {data,error}=await cloudClient.from('bills').delete().eq('id',b.id).select('id');
+  if(error)throw error;
+  if(!data||data.length===0)throw new Error('No record was deleted. Check your account permissions.');
+  cloudBills=cloudBills.filter(x=>x.id!==b.id);renderCloudHistory();status.textContent=`Deleted ${label} from cloud history.`;
+ }catch(error){console.error('Cloud invoice delete failed:',error);status.textContent='Delete failed: '+(error?.message||'Unknown error');}
 }
 function reopenCloudBill(i){
  const b=cloudBills[i];if(!b||!b.bill_data)return;
