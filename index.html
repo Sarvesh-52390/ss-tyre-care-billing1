@@ -25,6 +25,11 @@
   <div><h2 style="margin:0">Cloud bill history</h2><div class="small">Search, reopen and print saved documents</div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" type="button" onclick="showBillingTabs()">Back to billing</button><button class="secondary" type="button" onclick="secureSignOut()">Sign out</button></div>
  </div>
+ <div class="tabs" id="historyTypeTabs" role="tablist" aria-label="History document type" style="margin-top:14px">
+  <button class="tab active" id="historyServiceTab" type="button" onclick="setHistoryType('billing')">Service</button>
+  <button class="tab" id="historySalesTab" type="button" onclick="setHistoryType('sales')">Sales</button>
+  <button class="tab" id="historyQuotationTab" type="button" onclick="setHistoryType('quotation')">Quotation</button>
+ </div>
  <div class="grid" style="margin-top:14px">
   <div class="field"><label for="historyFrom">From date</label><input id="historyFrom" type="date"></div>
   <div class="field"><label for="historyTo">To date</label><input id="historyTo" type="date"></div>
@@ -238,6 +243,18 @@ $('loginForm').addEventListener('submit',async e=>{
  }finally{$('loginButton').disabled=false}
 });
 function AUTHORisedEmailSafe(){return AUTHORISED_EMAIL}
+let activeHistoryType='billing';
+function setHistoryType(type){
+ if(!['billing','sales','quotation'].includes(type))return;
+ activeHistoryType=type;
+ $('historyServiceTab').classList.toggle('active',type==='billing');
+ $('historySalesTab').classList.toggle('active',type==='sales');
+ $('historyQuotationTab').classList.toggle('active',type==='quotation');
+ renderCloudHistory();
+}
+function filteredCloudBills(){
+ return cloudBills.filter(b=>(b.mode||b.bill_data?.mode||'billing')===activeHistoryType);
+}
 async function loadCloudHistory(session=activeSession){
  const requestId=++historyRequest;
  const status=$('historyStatus');status.textContent='Loading…';
@@ -252,13 +269,13 @@ async function loadCloudHistory(session=activeSession){
  cloudBills=data||[];for(const b of cloudBills)markNumberSaved(b.mode||b.bill_data?.mode||'billing',b.document_no);renderCloudHistory();if(!$('customer').value.trim()&&!getItems().length)refreshDocumentNumber();status.textContent=`Loaded ${cloudBills.length} cloud document(s).`;
 }
 function renderCloudHistory(){
- const tbody=$('cloudHistoryRows');
- tbody.innerHTML=cloudBills.map((b,i)=>`<tr><td>${esc(dateDisplay(b.bill_date))}</td><td>${esc(b.document_no)}</td><td>${esc(b.customer_name||'')}</td><td>${esc(b.vehicle_no||'')}</td><td class="num">${cloudMoney(b.total_amount)}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="secondary" type="button" onclick="reopenCloudBill(${i})">Open / Print</button><button type="button" style="background:#fee4e2;color:#b42318" onclick="deleteCloudBill(${i})">Delete</button></div></td></tr>`).join('')||'<tr><td colspan="6">No matching cloud bills found.</td></tr>';
+ const tbody=$('cloudHistoryRows'),visible=filteredCloudBills();
+ tbody.innerHTML=visible.map(b=>{const i=cloudBills.indexOf(b);return `<tr><td>${esc(dateDisplay(b.bill_date))}</td><td>${esc(b.document_no)}</td><td>${esc(b.customer_name||'')}</td><td>${esc(b.vehicle_no||'')}</td><td class="num">${cloudMoney(b.total_amount)}</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="secondary" type="button" onclick="reopenCloudBill(${i})">Open</button><button class="secondary" type="button" onclick="printCloudBill(${i})">Print</button><button type="button" style="background:#fee4e2;color:#b42318" onclick="deleteCloudBill(${i})">Delete</button></div></td></tr>`}).join('')||'<tr><td colspan="6">No '+(activeHistoryType==='billing'?'service':activeHistoryType)+' documents found.</td></tr>';
  const sum=arr=>arr.reduce((a,b)=>a+Number(b.total_amount||0),0);
- $('historyCount').textContent=cloudBills.length;$('historyTotal').textContent=cloudMoney(sum(cloudBills));
+ $('historyCount').textContent=visible.length;$('historyTotal').textContent=cloudMoney(sum(visible));
  const d=today(),m=d.slice(0,7);
- $('todayTotal').textContent=cloudMoney(sum(cloudBills.filter(b=>b.bill_date===d)));
- $('monthTotal').textContent=cloudMoney(sum(cloudBills.filter(b=>String(b.bill_date).slice(0,7)===m)));
+ $('todayTotal').textContent=cloudMoney(sum(visible.filter(b=>b.bill_date===d)));
+ $('monthTotal').textContent=cloudMoney(sum(visible.filter(b=>String(b.bill_date).slice(0,7)===m)));
 }
 async function deleteCloudBill(i){
  const b=cloudBills[i];if(!b||!b.id)return;
@@ -274,12 +291,22 @@ async function deleteCloudBill(i){
  }catch(error){console.error('Cloud invoice delete failed:',error);status.textContent='Delete failed: '+(error?.message||'Unknown error');}
 }
 function reopenCloudBill(i){
- const b=cloudBills[i];if(!b||!b.bill_data)return;
- const d=b.bill_data;
- fields.forEach(k=>{if(d[k]!==undefined&&$(k))$(k).value=d[k]});
- if(d.checks)['svcAlign','svcBalance','svcFit','svcPuncture'].forEach((k,j)=>$(k).checked=!!d.checks[j]);
- setMode(d.mode||b.mode||'billing');updatePreview();
+ const b=cloudBills[i];if(!b)return;
+ const d=b.bill_data||{};
+ const restoredMode=d.mode||b.mode||'billing';
+ showBillingTabs(true);
+ setMode(restoredMode);
+ fields.forEach(k=>{const el=$(k);if(!el)return;if(['svcAlign','svcBalance','svcFit','svcPuncture'].includes(k))el.checked=false;else el.value=d[k]!==undefined?d[k]:''});
+ if(Array.isArray(d.checks))['svcAlign','svcBalance','svcFit','svcPuncture'].forEach((k,j)=>{if($(k))$(k).checked=!!d.checks[j]});
+ updatePreview();
  window.scrollTo({top:0,behavior:'smooth'});
+ $('cloudSaveStatus').textContent='Opened saved document '+(b.document_no||'')+'. You can review it or use Print.';
+}
+function printCloudBill(i){
+ const b=cloudBills[i];if(!b)return;
+ reopenCloudBill(i);
+ // Allow the restored preview to paint before opening the browser print dialog.
+ window.setTimeout(()=>window.print(),300);
 }
 ['historyFrom','historyTo','historySearch'].forEach(id=>$(id).addEventListener(id==='historySearch'?'input':'change',()=>loadCloudHistory()));
 // Keep this callback synchronous. Never await Supabase calls from inside it:
